@@ -149,3 +149,5 @@ bool lp_isr_code_kb(uint8_t channel);
 bool lp_isr_code_user(uint8_t channel);
 
 bool process_record_usb_suspend(uint16_t keycode, keyrecord_t *record);
+
+void mm_wait_bts_idle(uint32_t timeout_ms);

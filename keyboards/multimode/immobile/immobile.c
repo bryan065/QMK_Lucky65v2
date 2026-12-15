@@ -1056,7 +1056,7 @@ void housekeeping_task_user(void) {
 
     if (reset_settings_flag) {
         reset_settings_flag = false;
-        while (bts_is_busy()) {};
+        mm_wait_bts_idle(500);
         im_reset_settings();
     }
 
@@ -1095,7 +1095,7 @@ void suspend_power_down_kb(void) {
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
     keys_count = record->event.pressed ?
-                     ((keys_count < sizeof(keys_count)) ? (keys_count + 1) : keys_count) :
+                     ((keys_count < (MATRIX_ROWS * MATRIX_COLS)) ? (keys_count + 1) : keys_count) :
                      ((keys_count > 0) ? (keys_count - 1) : keys_count);
 
     IM_DEBUG_INFO("keys_count = %d, row = %d, col = %d, keycode = 0x%X", keys_count, record->event.key.row, record->event.key.col, keycode);

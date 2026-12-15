@@ -184,7 +184,14 @@ static bool jumpboot_flag    = false;
 static void mm_sleep_task(void);
 
 #ifndef MULTIMODE_THREAD_DISABLE
-static THD_WORKING_AREA(waThread1, 128);
+void mm_wait_bts_idle(uint32_t timeout_ms) {
+    uint32_t start = timer_read32();
+    while (bts_is_busy() && (timer_elapsed32(start) < timeout_ms)) {
+        wait_ms(1);
+    }
+}
+
+static THD_WORKING_AREA(waThread1, 512);
 static THD_FUNCTION(Thread1, arg) {
     (void)arg;
 
@@ -538,7 +545,7 @@ void mm_clear_all_keys(void) {
     }
 
     if (delay) {
-        while (bts_is_busy()) {}
+        mm_wait_bts_idle(300);
         wait_ms(MM_CLEAR_KEY_DELAY);
     }
 }
@@ -691,11 +698,14 @@ __WEAK bool mm_is_to_sleep(void) {
             break;
     }
 
-    if (keys_count == 0) {
-        MM_DEBUG_INFO("all keys up allow sleep");
+    for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
+        if (matrix_get_row(r) != 0) {
+            return false;
+        }
     }
-
-    return (keys_count == 0);
+    keys_count = 0;
+    MM_DEBUG_INFO("all keys up allow sleep");
+    return true;
 }
 
 void mm_update_key_press_time(void) {
@@ -1057,14 +1067,14 @@ static void mm_sleep_task(void) {
                                 // 低电和关机时清除所有按键并切换到usb模式
                                 mm_clear_all_keys();
                                 bts_send_vendor(v_usb);
-                                while (bts_is_busy()) {}
+                                mm_wait_bts_idle(300);
                             }
                         } break;
                         case mm_sleep_level_timeout: {
                             // 超时休眠时清令模组切换到usb模式
                             if (bts_info.bt_info.paired != true) {
                                 bts_send_vendor(v_usb);
-                                while (bts_is_busy()) {}
+                                mm_wait_bts_idle(300);
                                 wait_ms(300);
                             }
                         } break;

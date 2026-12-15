@@ -53,7 +53,8 @@
 #    define RGB_DRIVER_EN_PIN B12
 #    define IM_LKEY_COUNT 4 // 用户自定义长按按键数量
 
-#    define RGB_MATRIX_BLINK_COUNT 13
+#    define RGB_MATRIX_BLINK_COUNT 9
+#    define MM_CLEAR_KEY_DELAY 50
 #    define RGB_MATRIX_BLINK_INDEX_BAT 5
 #    define RGB_MATRIX_BLINK_INDEX_ALL 0xFF
 
@@ -61,6 +62,7 @@
 #    define IM_MM_RGB_BLINK_INDEX_BT2 41
 #    define IM_MM_RGB_BLINK_INDEX_BT3 42
 #    define IM_MM_RGB_BLINK_INDEX_2G4 43
+#    define IM_MM_RGB_BLINK_INDEX_USB 44 // T key (69-LED map)
 
 #    define IM_MM_LBACK_TIMEOUT (30 * 1000)
 #    define IM_MM_PAIR_TIMEOUT (180 * 1000)
@@ -75,6 +77,8 @@
 #    define IM_MM_PAIR_COLOR_BT2 RGB_YELLOW
 #    define IM_MM_PAIR_COLOR_BT3 255,0,127
 #    define IM_MM_PAIR_COLOR_2G4 RGB_BLUE
+#    define IM_MM_LBACK_COLOR_USB RGB_WHITE
+#    define IM_MM_PAIR_COLOR_USB RGB_WHITE
 
 #define IM_RGB_BAT_REQ_CLOSE_ALL
 
@@ -96,6 +100,8 @@
 #define ENCODERS_PAD_B { C9 }
 #define ENCODER_MAP_KEY_DELAY 1
 #define ENCODER_RESOLUTION 2
+#define ENCODERS_PAD_A_INT_DISABLE
+#define ENCODERS_PAD_B_INT_DISABLE
 
 /* UART */
 #define SERIAL_DRIVER SD3
@@ -105,7 +111,9 @@
 
 /* DEBOUNCE */
 #define DEBOUNCE 8
-#define HOLD_ON_OTHER_KEY_PRESS
+#define TAPPING_TERM 200
+#define PERMISSIVE_HOLD
+#define QUICK_TAP_TERM 120
 
 /* Key Matrix */
 #define DYNAMIC_KEYMAP_LAYER_COUNT 6
