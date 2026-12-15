@@ -74,7 +74,6 @@ enum safe_key {
   US_TS3,
   US_STOP,
   MM_WTAB,
- NUM_TOF1 = 0x7E08   ,
   // Custom keycodes - based at 0x7E20, clear of the library's
   // 0x7E00-0x7E1D range (IM_*/RL_*/MM_*). QK_KB_MAX = 0x7E3F.
   VRSN    = 0x7E20,

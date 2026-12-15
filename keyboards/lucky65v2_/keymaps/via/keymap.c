@@ -1,92 +1,148 @@
 // Copyright 2023 JoyLee (@itarze)
 // SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Lucky65 V2 "via" keymap - 4-layer rebuild:
+//
+//   [_BASE]     daily driver
+//   [_FUNCTION] Fn: F-keys, numpad, media, ` and ~
+//   [_RGB]      RGB matrix control (bottom-row MO)
+//   [_SYSTEM]   Caps double-hold: mode switch/pairing (IM_*), OS switch,
+//               version info, bootloader, factory reset (Esc hold 5 s)
+//
+// The immobile/multimode library keeps handling BT/2.4G/USB tap switching,
+// 3 s hold-pairing and 5 s factory reset on any layer (weak lkey_define).
+// Battery bargraph/blink, charging state machine and 0% auto power-off kept.
 
 #include QMK_KEYBOARD_H
 #include "immobile.h"
 #include "color.h"
+#include "version.h"
 
-enum layers {
-    _LB = 0,
-    _LF,
-    _LS,
-    _LM,
-    _LMF,
-    _LMS
+enum layer_names {
+    _BASE = 0,
+    _FUNCTION,
+    _RGB,
+    _SYSTEM
 };
 
-#define RGB_HSV_MAX 7
-static const uint8_t rgb_hsvs[RGB_HSV_MAX][3] = {
-    {HSV_RED},
-    {HSV_YELLOW},
-    {HSV_GREEN},
-    {HSV_CYAN},
-    {HSV_BLUE},
-    {HSV_PINK},
-    {HSV_WHITE},
+//============Tap Dance============//
+#ifdef TAP_DANCE_ENABLE
+typedef enum {
+    TD_NONE,
+    TD_UNKNOWN,
+    TD_SINGLE_TAP,
+    TD_SINGLE_HOLD,
+    TD_DOUBLE_TAP,
+    TD_DOUBLE_HOLD
+} td_state_t;
+
+typedef struct {
+    bool is_press_action;
+    uint8_t state;
+} td_tap_t;
+
+// Tap dance keycodes
+enum {
+    TD_CAPS
 };
+
+td_state_t cur_dance(tap_dance_state_t *state);
+void ql_finished(tap_dance_state_t *state, void *user_data);
+void ql_reset(tap_dance_state_t *state, void *user_data);
+
+// Determine the current tap dance state
+td_state_t cur_dance(tap_dance_state_t *state) {
+    if (state->count == 1) {
+        if (!state->pressed) return TD_SINGLE_TAP;
+        else return TD_SINGLE_HOLD;
+    } else if (state->count == 2) {
+        if (!state->pressed) return TD_DOUBLE_TAP;
+        else return TD_DOUBLE_HOLD;
+    } else return TD_UNKNOWN;
+}
+
+static td_tap_t ql_tap_state = {
+    .is_press_action = true,
+    .state = TD_NONE
+};
+
+// Caps lock dance: tap = caps-off-if-on, double-tap = toggle,
+// double-hold = _SYSTEM layer (released by ql_reset)
+void ql_finished(tap_dance_state_t *state, void *user_data) {
+    ql_tap_state.state = cur_dance(state);
+    switch (ql_tap_state.state) {
+        case TD_SINGLE_TAP:
+            if (host_keyboard_led_state().caps_lock) {
+                tap_code(KC_CAPS); // Disable caps if it's enabled
+            }
+            break;
+        case TD_SINGLE_HOLD:
+            break;
+        case TD_DOUBLE_TAP:
+            tap_code(KC_CAPS);
+            break;
+        case TD_DOUBLE_HOLD:
+            layer_on(_SYSTEM);
+            break;
+    }
+}
+
+void ql_reset(tap_dance_state_t *state, void *user_data) {
+    // If the key was held down and now is released then switch off the layer
+    if (ql_tap_state.state >= TD_DOUBLE_HOLD) {
+        layer_off(_SYSTEM);
+    }
+    ql_tap_state.state = TD_NONE;
+}
+
+tap_dance_action_t tap_dance_actions[] = {
+    [TD_CAPS] = ACTION_TAP_DANCE_FN_ADVANCED(NULL, ql_finished, ql_reset),
+};
+#endif
+//============Tap Dance End============//
 
 void rgb_matrix_disable_user(void);
 void rgb_matrix_enable_user(void);
 
 // clang-format off
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-    [_LB] = LAYOUT( /* Base */
-        KC_ESC,    KC_1,    KC_2,    KC_3,    KC_4,    KC_5,    KC_6,    KC_7,    KC_8,    KC_9,    KC_0,    KC_MINS,    KC_EQL,    KC_BSPC,    KC_INS,KC_MUTE,
-        KC_TAB,    KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,    KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,    KC_LBRC,    KC_RBRC,   KC_BSLS,    KC_DEL,
-        KC_CAPS,   KC_A,    KC_S,    KC_D,    KC_F,    KC_G,    KC_H,    KC_J,    KC_K,    KC_L,    KC_SCLN, KC_QUOT,    KC_ENT,                KC_PGUP,
-        KC_LSFT,   KC_Z,    KC_X,    KC_C,    KC_V,    KC_B,    KC_N,    KC_M,    KC_COMM, KC_DOT,  KC_SLSH, KC_RSFT,               KC_UP,      KC_PGDN,
-        KC_LCTL,   KC_LGUI, KC_LALT,                            KC_SPC,KC_SPC,KC_SPC,                        MO(_LF), KC_RCTL,    KC_LEFT,   KC_DOWN,    KC_RGHT),
+    [_BASE] = LAYOUT(
+        KC_ESC,      KC_1,    KC_2,    KC_3,    KC_4,    KC_5,    KC_6,    KC_7,    KC_8,    KC_9,    KC_0,    KC_MINS, KC_EQL,  KC_BSPC, KC_DEL,  KC_MUTE,
+        KC_TAB,      KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,    KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,    KC_LBRC, KC_RBRC, KC_BSLS, KC_DEL,
+        TD(TD_CAPS), KC_A,    KC_S,    KC_D,    KC_F,    KC_G,    KC_H,    KC_J,    KC_K,    KC_L,    KC_SCLN, KC_QUOT, KC_ENT,  KC_CALC,
+        KC_LSFT,     KC_Z,    KC_X,    KC_C,    KC_V,    KC_B,    KC_N,    KC_M,    KC_COMM, KC_DOT,  KC_SLSH, KC_RSFT, KC_UP,   WIN_CPY,
+        KC_LCTL,     KC_LGUI, KC_LALT, KC_SPC,  MO(_FUNCTION), KC_SPC, MO(_RGB), MO(_FUNCTION), KC_LEFT, KC_DOWN, KC_RGHT),
 
-    [ _LF] = LAYOUT( /* Base */
-        EE_CLR,    KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  RGB_TOG, _______,KC_MUTE,
-        TO(_LM),   IM_BT1,  IM_BT2,  IM_BT3,  IM_2G4,  IM_USB, _______,  _______, _______, _______, KC_PSCR, _______, _______, RGB_MOD, _______,
-        _______,   _______, _______, _______, _______, _______, KC_SCRL, KC_PAUS, KC_HOME, KC_END,  _______, _______, RGB_HUI,          _______,
-        _______,   _______,  _______,  _______,  _______, _______, _______, _______, _______, _______, _______, _______,          RGB_VAI, _______,
-        NUM_TOF1,   GU_TOGG, _______,                            IM_BATQ,IM_BATQ,IM_BATQ,                            _______, _______, RGB_SPD, RGB_VAD, RGB_SPI),
+    [_FUNCTION] = LAYOUT(
+        KC_TILD, KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  ___ ,  ___ , KC_MPLY,
+        KC_GRV,  ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    KC_P7,   KC_P8,   KC_P9,   ___ ,    ___ ,    ___ ,    WIN_VER, ___ ,
+        ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    KC_P4,   KC_P5,   KC_P6,   ___ ,    ___ ,    KC_ENT,  KC_MYCM,
+        ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    KC_P1,   KC_P2,   KC_P3,   ___ ,    ___ ,    KC_NUM,  KC_PGUP,
+        ___ ,    ___ ,    ___ ,    ___ ,    ___ ,    KC_P0,   KC_PDOT, ___ ,    KC_HOME, KC_PGDN, KC_END),
 
-    [_LS] = LAYOUT( /* Base */
-        EE_CLR,    KC_MYCM, KC_MAIL, KC_WHOM, KC_CALC, KC_MSEL, KC_MSTP, KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, RGB_TOG, _______,KC_MUTE,
-        TO(_LM),   IM_BT1,  IM_BT2,  IM_BT3,  IM_2G4,  IM_USB, _______,  _______, _______, _______, KC_PSCR, _______, _______, RGB_MOD, _______,
-        _______,   _______, _______, _______, _______, _______, KC_SCRL, KC_PAUS, KC_HOME, KC_END,  _______, _______, RGB_HUI,          _______,
-        _______,   _______,  _______,  _______,  _______, _______, _______, _______, _______, _______, _______, _______,          RGB_VAI, _______,
-        NUM_TOF1,   GU_TOGG, _______,                            IM_BATQ,IM_BATQ,IM_BATQ,                            _______, _______, RGB_SPD, RGB_VAD, RGB_SPI),
+    [_RGB] = LAYOUT(
+        ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , RGB_TOG,
+        ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , RGB_MOD,
+        ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , RGB_SPI,
+        ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , RGB_SPD,  RGB_VAI,
+        ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , RGB_SAD, RGB_VAD, RGB_SAI),
 
-
-
-    [_LM] = LAYOUT(  /* Base */
-        KC_ESC,    KC_1,    KC_2,    KC_3,    KC_4,    KC_5,    KC_6,    KC_7,    KC_8,    KC_9,    KC_0,    KC_MINS,    KC_EQL,    KC_BSPC,    KC_INS,KC_MUTE,
-        KC_TAB,    KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,    KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,    KC_LBRC,    KC_RBRC,   KC_BSLS,    KC_DEL,
-        KC_CAPS,   KC_A,    KC_S,    KC_D,    KC_F,    KC_G,    KC_H,    KC_J,    KC_K,    KC_L,    KC_SCLN, KC_QUOT,    KC_ENT,                KC_PGUP,
-        KC_LSFT,   KC_Z,    KC_X,    KC_C,    KC_V,    KC_B,    KC_N,    KC_M,    KC_COMM, KC_DOT,  KC_SLSH, KC_RSFT,               KC_UP,      KC_PGDN,
-        KC_LCTL,   KC_LALT, KC_LGUI,                            KC_SPC,KC_SPC,KC_SPC,                           MO(_LMF),KC_RCTL,    KC_LEFT,   KC_DOWN,    KC_RGHT),
-
-    [_LMF] = LAYOUT(  /* FN */
-        EE_CLR,    KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  RGB_TOG, _______,KC_MUTE,
-        TO(_LB),   IM_BT1,  IM_BT2,  IM_BT3,  IM_2G4,  IM_USB, _______,  _______, _______, _______, KC_PSCR, _______, _______, RGB_MOD, _______,
-        _______,   _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RGB_HUI,          _______,
-        _______,   _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,          RGB_VAI, _______,
-        NUM_TOF1,   _______, _______,                            IM_BATQ,IM_BATQ,IM_BATQ,                            _______, _______, RGB_SPD, RGB_VAD, RGB_SPI),
-
-    [_LMS] = LAYOUT(  /* FN */
-        EE_CLR,    KC_BRIU, KC_BRID, _______, _______, _______, _______, KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, RGB_TOG, _______,KC_MUTE,
-        TO(_LB),   IM_BT1,  IM_BT2,  IM_BT3,  IM_2G4,  IM_USB, _______,  _______, _______, _______, KC_PSCR, _______, _______, RGB_MOD, _______,
-        _______,   _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RGB_HUI,          _______,
-        _______,   _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,          RGB_VAI, _______,
-        NUM_TOF1,   _______, _______,                            IM_BATQ,IM_BATQ,IM_BATQ,                            _______, _______, RGB_SPD, RGB_VAD, RGB_SPI),
-
+    [_SYSTEM] = LAYOUT(
+        EE_CLR,  ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , KC_SLEP,
+        ___ ,    IM_BT1, IM_BT2, IM_BT3, IM_2G4, IM_USB, ___ , ___ , ___ , ___ , ___ , ___ , ___ , VRSN,   ___ ,
+        ___ ,    ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , ___ , QK_MAKE, ___ ,
+        ___ ,    ___ , ___ , MAC_VER, WIN_VER, QK_BOOT, NK_TOGG, ___ , ___ , ___ , ___ , ___ , KC_SCRL, ___ ,
+        ___ ,    GU_TOGG, ___ , IM_BATQ, OS_WIN, ___ , ___ , OS_MAC, ___ , ___ , ___ ),
 };
+
 #ifdef ENCODER_MAP_ENABLE
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][2] = {
-
-    [0] = { ENCODER_CCW_CW(KC_VOLU, KC_VOLD)},
-    [1] = { ENCODER_CCW_CW(KC_VOLU, KC_VOLD)},
-    [2] = { ENCODER_CCW_CW(KC_VOLU, KC_VOLD)},
-    [3] = { ENCODER_CCW_CW(KC_VOLU, KC_VOLD)},
-    [4] = { ENCODER_CCW_CW(KC_VOLU, KC_VOLD)},
-    [5] = { ENCODER_CCW_CW(KC_VOLU, KC_VOLD)},
+    [_BASE]     = { ENCODER_CCW_CW(KC_VOLD, KC_VOLU) },
+    [_FUNCTION] = { ENCODER_CCW_CW(KC_MPRV, KC_MNXT) },
+    [_RGB]      = { ENCODER_CCW_CW(RGB_HUD, RGB_HUI) },
+    [_SYSTEM]   = { ENCODER_CCW_CW(KC_NO,   KC_NO)   },
 };
 #endif
-
 // clang-format on
 
 #ifdef RGB_MATRIX_BLINK_ENABLE
@@ -98,17 +154,8 @@ blink_rgb_t blink_rgbs[RGB_MATRIX_BLINK_COUNT] = {
     {.index = IM_MM_RGB_BLINK_INDEX_BT3, .interval = 250, .times = 1, .color = {.r = 0x00, .g = 0xFF, .b = 0x00}, .blink_cb = im_mm_rgb_blink_cb},
     {.index = IM_MM_RGB_BLINK_INDEX_2G4, .interval = 250, .times = 1, .color = {.r = 0x00, .g = 0xFF, .b = 0x00}, .blink_cb = im_mm_rgb_blink_cb},
     {.index = IM_MM_RGB_BLINK_INDEX_USB, .interval = 250, .times = 1, .color = {.r = 0xFF, .g = 0xFF, .b = 0xFF}, .blink_cb = im_mm_rgb_blink_cb},
-    {.index = IM_MM_RGB_BLINK_INDEX_W2M, .interval = 500, .times = 3, .color = {.r = 150, .g = 150, .b = 150}, .blink_cb = NULL},
-    {.index = IM_MM_RGB_BLINK_INDEX_W2H, .interval = 500, .times = 3, .color = {.r = 150, .g = 150, .b = 150}, .blink_cb = NULL},
     {.index = RGB_MATRIX_BLINK_INDEX_BAT, .interval = 500, .times = 3, .color = {.r = 0xFF, .g = 0x00, .b = 0x00}, .blink_cb = bat_indicators_hook},
     {.index = RGB_MATRIX_BLINK_INDEX_ALL, .interval = 500, .times = 5, .color = {.r = 100, .g = 100, .b = 100}, .blink_cb = NULL},
-};
-#endif
-
-#ifndef MATRIX_LKEY_DISABLE
-im_lkey_t lkey_define_user[IM_LKEY_COUNT] = {
-    {.keycode = TO(_LB), .hole_time = 3000},
-    {.keycode = TO(_LM), .hole_time = 3000},
 };
 #endif
 
@@ -169,14 +216,9 @@ bool rgb_matrix_blink_user(blink_rgb_t *blink_rgb) {
 typedef union {
     uint32_t raw;
     struct {
-        uint8_t flag : 1;
         uint8_t rgb_enable : 1;
-        uint8_t no_gui : 1;
         uint8_t rgb_status : 1;
-        uint8_t layer : 3;
-        uint8_t rgb_hsv_index : 3;
         uint8_t rgb_brightness;
-        uint8_t Num_To_F1 : 1;
     };
 } confinfo_t;
 
@@ -202,14 +244,9 @@ void mm_set_rgb_enable(bool state) {
 #endif
 
 void eeconfig_confinfo_default(void) {
-    confinfo.flag           = 1;
     confinfo.rgb_enable     = 1;
-    confinfo.no_gui         = 0;
     confinfo.rgb_status     = 0;
-    confinfo.layer          = _LB;
-    confinfo.rgb_hsv_index  = 0;
     confinfo.rgb_brightness = RGB_MATRIX_DEFAULT_VAL;
-    confinfo.Num_To_F1      = 0;
     eeconfig_update_user(confinfo.raw);
 }
 
@@ -246,9 +283,6 @@ bool im_init_user(void) {
     if (!confinfo.raw) {
         eeconfig_confinfo_default();
     }
-
-    // Sync QMK built-in no_gui with saved confinfo so USB & wireless behave identically
-    keymap_config.no_gui = confinfo.no_gui;
 
     // Sample initial charger pins immediately
     battery_chrg_flag = readPin(CHRG_PIN);
@@ -339,195 +373,8 @@ bool im_mm_rgb_blink_hook_user(uint8_t index, mm_linker_rgb_t state) {
     return true;
 }
 
-static uint8_t  active_fn_layer    = 0;
-static uint8_t  fn_key_press_page  = 0;
-static bool     grv_pressed_flag   = false;
-static uint16_t num_f_pressed_mask = 0;
-
-static const uint8_t f1_12_keycode[12] = {
-    KC_F1, KC_F2, KC_F3, KC_F4, KC_F5, KC_F6,
-    KC_F7, KC_F8, KC_F9, KC_F10, KC_F11, KC_F12
-};
-
-static void update_fn_layer(uint8_t base_layer) {
-    uint8_t target = (confinfo.Num_To_F1 == 0) ? (base_layer + 1) : (base_layer + 2);
-    if (active_fn_layer != 0 && active_fn_layer != target) {
-        layer_off(active_fn_layer);
-    }
-    layer_on(target);
-    active_fn_layer = target;
-}
-
-static bool handle_num_to_f_key(uint8_t idx, bool pressed) {
-    if (pressed) {
-        if (confinfo.Num_To_F1) {
-            num_f_pressed_mask |= (1U << idx);
-            register_code16(f1_12_keycode[idx]);
-            return false;
-        }
-        return true;
-    } else {
-        if (num_f_pressed_mask & (1U << idx)) {
-            num_f_pressed_mask &= ~(1U << idx);
-            unregister_code16(f1_12_keycode[idx]);
-            return false;
-        }
-        return true;
-    }
-}
-
 bool im_process_record_user(uint16_t keycode, keyrecord_t *record) {
-    const uint8_t mods = get_mods();
-
     switch (keycode) {
-        case EE_CLR: {
-            if (record->event.pressed) {
-                if (fn_key_press_page && (mods & MOD_MASK_SHIFT)) {
-                    // Fn + Shift + Esc -> send backtick (`) without leaving Shift stuck
-                    del_mods(MOD_MASK_SHIFT);
-                    register_code(KC_GRV);
-                    set_mods(mods);
-                    grv_pressed_flag = true;
-                    return false;
-                }
-            } else if (grv_pressed_flag) {
-                unregister_code(KC_GRV);
-                grv_pressed_flag = false;
-                return false;
-            }
-            return true;
-        }
-
-        case MO(_LF): {
-            if (record->event.pressed) {
-                fn_key_press_page = 1;
-                update_fn_layer(_LB);
-            } else {
-                fn_key_press_page = 0;
-                if (active_fn_layer) {
-                    layer_off(active_fn_layer);
-                    active_fn_layer = 0;
-                }
-            }
-            return false;
-        }
-
-        case MO(_LMF): {
-            if (record->event.pressed) {
-                fn_key_press_page = 2;
-                update_fn_layer(_LM);
-            } else {
-                fn_key_press_page = 0;
-                if (active_fn_layer) {
-                    layer_off(active_fn_layer);
-                    active_fn_layer = 0;
-                }
-            }
-            return false;
-        }
-
-        case KC_ESC: {
-            if (record->event.pressed) {
-                if (mods & MOD_MASK_SHIFT) {
-                    register_code(KC_GRV);
-                    grv_pressed_flag = true;
-                    return false;
-                }
-            } else if (grv_pressed_flag) {
-                unregister_code(KC_GRV);
-                grv_pressed_flag = false;
-                return false;
-            }
-            return true;
-        }
-
-        case KC_1 ... KC_0:
-            return handle_num_to_f_key((uint8_t)(keycode - KC_1), record->event.pressed);
-
-        case KC_MINS:
-            return handle_num_to_f_key(10, record->event.pressed);
-
-        case KC_EQL:
-            return handle_num_to_f_key(11, record->event.pressed);
-
-        case NUM_TOF1: {
-            if (record->event.pressed) {
-                confinfo.Num_To_F1 = !confinfo.Num_To_F1;
-                eeconfig_update_user(confinfo.raw);
-                if (fn_key_press_page == 1) {
-                    update_fn_layer(_LB);
-                } else if (fn_key_press_page == 2) {
-                    update_fn_layer(_LM);
-                }
-            }
-            return false;
-        }
-
-        case KC_LGUI: {
-            if (confinfo.no_gui) {
-                return false;
-            }
-            return true;
-        }
-
-        case GU_TOGG: {
-            if (record->event.pressed) {
-                confinfo.no_gui      = !confinfo.no_gui;
-                keymap_config.no_gui = confinfo.no_gui;
-                eeconfig_update_user(confinfo.raw);
-                eeconfig_update_keymap(keymap_config.raw);
-            }
-            return false;
-        }
-
-        case RGB_HUI: {
-            if (record->event.pressed) {
-                uint8_t now_mode = rgb_matrix_get_mode();
-                uint8_t max_idx  = ((now_mode == 6) || (now_mode == 13) || (now_mode == 15) ||
-                                    (now_mode == 16) || (now_mode == 25) || (now_mode == 26) || (now_mode == 34))
-                                       ? 6
-                                       : RGB_HSV_MAX;
-                confinfo.rgb_hsv_index = (confinfo.rgb_hsv_index + 1) % max_idx;
-                rgb_matrix_sethsv(rgb_hsvs[confinfo.rgb_hsv_index][0],
-                                  rgb_hsvs[confinfo.rgb_hsv_index][1],
-                                  rgb_matrix_get_val());
-                eeconfig_update_user(confinfo.raw);
-            }
-            return false;
-        }
-
-        case RGB_HUD: {
-            if (record->event.pressed) {
-                uint8_t now_mode = rgb_matrix_get_mode();
-                uint8_t max_idx  = ((now_mode == 6) || (now_mode == 13) || (now_mode == 15) ||
-                                    (now_mode == 16) || (now_mode == 25) || (now_mode == 26) || (now_mode == 34))
-                                       ? 6
-                                       : RGB_HSV_MAX;
-                confinfo.rgb_hsv_index = (confinfo.rgb_hsv_index == 0) ? (max_idx - 1) : (confinfo.rgb_hsv_index - 1);
-                rgb_matrix_sethsv(rgb_hsvs[confinfo.rgb_hsv_index][0],
-                                  rgb_hsvs[confinfo.rgb_hsv_index][1],
-                                  rgb_matrix_get_val());
-                eeconfig_update_user(confinfo.raw);
-            }
-            return false;
-        }
-
-        case RGB_MOD: {
-            if (record->event.pressed && rgb_matrix_get_mode() == 31) {
-                rgb_matrix_mode(33);
-                return false;
-            }
-            return true;
-        }
-
-        case RGB_RMOD: {
-            if (record->event.pressed && rgb_matrix_get_mode() == 33) {
-                rgb_matrix_mode(31);
-                return false;
-            }
-            return true;
-        }
-
         case IM_BT1:
             if (record->event.pressed && (mm_eeconfig.devs == DEVS_BT1) && (im_mm_rgb_blink_get_state() == mlrs_none)) {
                 rgb_matrix_blink_set_color(IM_MM_RGB_BLINK_INDEX_BT1, IM_MM_LBACK_COLOR_BT1);
@@ -571,34 +418,43 @@ bool im_process_record_user(uint16_t keycode, keyrecord_t *record) {
         case IM_BATQ:
             return (mm_eeconfig.devs != DEVS_USB);
 
-        case TO(_LB):
-        case TO(_LM):
-            return false;
-
-        case US_TS1:
+        case VRSN:
             if (record->event.pressed) {
-                bts_send_vendor(0x60);
-                bts_rf_send_carrier(0, 5, 0x01);
+                send_string_with_delay_P(PSTR(QMK_KEYBOARD "/" QMK_KEYMAP " @ " QMK_VERSION ", Built on: " QMK_BUILDDATE), TAP_CODE_DELAY);
             }
             return false;
 
-        case US_TS2:
+        case WIN_VER:
             if (record->event.pressed) {
-                bts_send_vendor(0x60);
-                bts_rf_send_carrier(19, 5, 0x01);
+                tap_code16(LGUI(KC_PAUS));
             }
             return false;
 
-        case US_TS3:
+        case MAC_VER:
             if (record->event.pressed) {
-                bts_send_vendor(0x60);
-                bts_rf_send_carrier(38, 5, 0x01);
+                tap_code16(LGUI(KC_F1));
             }
             return false;
 
-        case US_STOP:
+        case WIN_CPY:
             if (record->event.pressed) {
-                bts_rf_send_stop();
+                tap_code16(LALT(KC_PSCR));
+            }
+            return false;
+
+        // OS switch: core-level LGUI/LALT swap, persisted in keymap_config.
+        // Idempotent - pressing the already-active OS key does nothing.
+        case OS_WIN:
+            if (record->event.pressed && keymap_config.swap_lalt_lgui) {
+                keymap_mac_toggle();
+            }
+            return false;
+
+        case OS_MAC:
+            if (record->event.pressed && !keymap_config.swap_lalt_lgui) {
+                keymap_mac_toggle();         // Swap to macOS layout (persisted)
+                keymap_config.no_gui = 0;    // Free the Win key for macOS Cmd
+                eeconfig_update_keymap(keymap_config.raw);
             }
             return false;
 
@@ -606,35 +462,6 @@ bool im_process_record_user(uint16_t keycode, keyrecord_t *record) {
             break;
     }
 
-    return true;
-}
-
-bool im_lkey_process_user(uint16_t keycode, bool pressed) {
-    switch (keycode) {
-        case TO(_LB): {
-            if (pressed) {
-                rgb_matrix_blink_set_interval_times(IM_MM_RGB_BLINK_INDEX_W2M, 250, 1);
-                rgb_matrix_blink_set(IM_MM_RGB_BLINK_INDEX_W2M);
-                set_single_persistent_default_layer(_LB);
-                confinfo.layer = _LB;
-                eeconfig_update_user(confinfo.raw);
-            }
-            return false;
-        }
-        case TO(_LM): {
-            if (pressed) {
-                rgb_matrix_blink_set_interval_times(IM_MM_RGB_BLINK_INDEX_W2M, 250, 3);
-                rgb_matrix_blink_set(IM_MM_RGB_BLINK_INDEX_W2M);
-                set_single_persistent_default_layer(_LM);
-                confinfo.layer       = _LM;
-                confinfo.no_gui      = 0;
-                keymap_config.no_gui = 0;
-                eeconfig_update_user(confinfo.raw);
-                eeconfig_update_keymap(keymap_config.raw);
-            }
-            return false;
-        }
-    }
     return true;
 }
 
@@ -652,7 +479,7 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
         RGB_MATRIX_INDICATOR_SET_COLOR(RGB_MATRIX_BLINK_INDEX_BAT, 0x00, 0x00, 0xFF);
     }
 
-    if (confinfo.no_gui) {
+    if (keymap_config.no_gui) {
         RGB_MATRIX_INDICATOR_SET_COLOR(4, 0xFF, 0xFF, 0xFF); // Win-lock indicator (69-LED map)
     }
 
